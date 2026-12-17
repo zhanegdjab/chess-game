@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>国际象棋 · Chess</title>
+<meta name="description" content="一个纯前端国际象棋游戏，支持人机对战、双人对战、悔棋与棋谱记录。">
+<style>
+  :root{
+    --bg:#12151a;
+    --bg2:#181c23;
+    --panel:#1b2028;
+    --panel2:#212832;
+    --line:#2c3441;
+    --text:#e9ecf1;
+    --muted:#939dac;
+    --gold:#d9b26a;
+    --light:#f0d9b5;
+    --dark:#b58863;
+    --sel:#f6d66b;
+    --danger:#e2685f;
+    --ok:#6fbf7c;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1100px 600px at 12% -10%, #23303f 0%, transparent 60%),
+      radial-gradient(900px 500px at 105% 110%, #2a2118 0%, transparent 55%),
+      var(--bg);
+    background-attachment:fixed;
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex;
+    justify-content:center;
+    align-items:flex-start;
+    min-height:100vh;
+    padding:22px 18px 34px;
+  }
+
+  .app{width:100%;max-width:1080px;margin:auto 0}
+
+  header{
+    display:flex;align-items:baseline;justify-content:space-between;
+    gap:16px;margin-bottom:16px;flex-wrap:wrap;
+  }
+  h1{
+    margin:0;font-size:23px;letter-spacing:.14em;font-weight:600;
+    font-family:"Noto Serif SC","Songti SC",Georgia,serif;
+  }
+  h1 span{color:var(--gold)}
+  .sub{color:var(--muted);font-size:12.5px;letter-spacing:.04em}
+
+  main{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 306px;
+    gap:22px;align-items:start;
+  }
+
+  /* ---------- board ---------- */
+  .board-col{display:flex;flex-direction:column;gap:10px;min-width:0;
+    width:100%;max-width:calc(100vh - 208px);margin:0 auto}
+  .player{
+    display:flex;align-items:center;gap:10px;
+    padding:7px 12px;border-radius:10px;
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);
+    transition:box-shadow .25s,border-color .25s;
+    min-height:44px;
+  }
+  .player.active{border-color:#4a5f7d;box-shadow:0 0 0 1px #3d4f66, 0 6px 18px -10px #000}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.35) inset}
+  .dot.w{background:#f4efe4}
+  .dot.b{background:#2b2f38}
+  .player .who{font-size:13.5px;letter-spacing:.06em;white-space:nowrap}
+  .player .caps{display:flex;align-items:center;gap:2px;flex-wrap:wrap;color:#b9c0cb;font-size:19px;line-height:1;min-height:20px}
+  .player .adv{margin-left:auto;font-size:12.5px;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  .board-shell{position:relative;border-radius:14px;overflow:hidden;
+    box-shadow:0 26px 60px -30px #000, 0 0 0 1px #3a3025;}
+  .board{
+    width:100%;aspect-ratio:1/1;display:grid;
+    grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);
+    container-type:size;user-select:none;touch-action:manipulation;
+  }
+  .sq{
+    position:relative;display:flex;align-items:center;justify-content:center;
+    cursor:default;
+  }
+  .sq.l{background:var(--light)}
+  .sq.d{background:var(--dark)}
+  .sq.movable{cursor:pointer}
+  .sq.last::after{
+    content:"";position:absolute;inset:0;background:rgba(246,214,107,.32);
+    mix-blend-mode:multiply;pointer-events:none;
+  }
+  .sq.sel::before{
+    content:"";position:absolute;inset:0;background:rgba(246,214,107,.55);
+    mix-blend-mode:multiply;pointer-events:none;
+  }
+  .sq.check{
+    background:radial-gradient(circle at 50% 50%, #e2645a 0%, #c8483f 78%);
+  }
+  .piece{
+    font-size:10.4cqw;line-height:1;pointer-events:none;
+    position:relative;z-index:2;
+    transform:translateY(-1.5%);
+  }
+  .piece.w{color:#fcfaf4;-webkit-text-stroke:.028em #33302a;
+    text-shadow:0 .035em .05em rgba(0,0,0,.30)}
+  .piece.b{color:#24262c;-webkit-text-stroke:.028em #d8d2c4;
+    text-shadow:0 .035em .05em rgba(0,0,0,.22)}
+  .hint{position:absolute;width:30%;height:30%;border-radius:50%;
+    background:rgba(24,28,16,.26);z-index:1;pointer-events:none}
+  .hint.cap{width:88%;height:88%;border-radius:50%;background:transparent;
+    border:.55cqw solid rgba(24,28,16,.26);box-sizing:border-box}
+  .coord{
+    position:absolute;font-size:2.1cqw;font-weight:600;opacity:.62;pointer-events:none;
+    font-variant-numeric:tabular-nums;
+  }
+  .coord.f{right:5%;bottom:3%}
+  .coord.r{left:5%;top:3%}
+  .sq.l .coord{color:#8a6c46}
+  .sq.d .coord{color:#f2e3c8}
+
+  /* ---------- panel ---------- */
+  .panel{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:12px;padding:12px 13px}
+  .status{display:flex;flex-direction:column;gap:6px}
+  .status .head{display:flex;align-items:center;gap:8px;font-size:13.5px;letter-spacing:.03em}
+  .pulse{width:8px;height:8px;border-radius:50%;background:var(--gold);flex:none;
+    box-shadow:0 0 0 0 rgba(217,178,106,.6);animation:pulse 1.6s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(217,178,106,.55)}70%{box-shadow:0 0 0 9px rgba(217,178,106,0)}100%{box-shadow:0 0 0 0 rgba(217,178,106,0)}}
+  .status .detail{font-size:12.5px;color:var(--muted);line-height:1.55}
+
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button{
+    font:inherit;font-size:13px;color:var(--text);cursor:pointer;
+    background:#232b36;border:1px solid #333d4b;border-radius:9px;
+    padding:9px 10px;transition:.16s;letter-spacing:.03em;
+  }
+  button:hover:not(:disabled){background:#2b3543;border-color:#455264}
+  button:active:not(:disabled){transform:translateY(1px)}
+  button:disabled{opacity:.42;cursor:not-allowed}
+  button.primary{background:linear-gradient(180deg,#3a4c66,#2d3c52);border-color:#4a6180}
+  button.primary:hover:not(:disabled){background:linear-gradient(180deg,#435878,#33445d)}
+
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .label{font-size:12px;color:var(--muted);letter-spacing:.06em}
+  .seg{display:flex;background:#171c24;border:1px solid #2b3340;border-radius:8px;padding:2px;gap:2px}
+  .seg button{padding:5px 9px;font-size:12px;border:0;background:transparent;border-radius:6px;color:var(--muted)}
+  .seg button.on{background:#39485e;color:#fff}
+
+  .moves{display:flex;flex-direction:column;gap:8px;min-height:0}
+  .moves .label{display:flex;justify-content:space-between;align-items:center}
+  .moves-body{max-height:212px;overflow:auto;padding-right:4px;
+    font-variant-numeric:tabular-nums}
+  .moves-body::-webkit-scrollbar{width:6px}
+  .moves-body::-webkit-scrollbar-thumb{background:#3a4453;border-radius:3px}
+  .mv-row{display:grid;grid-template-columns:26px 1fr 1fr;gap:4px;font-size:13px;
+    padding:2px 0;color:#cfd6e0}
+  .mv-row .no{color:#6d7787;text-align:right;padding-right:4px}
+  .mv-row span.mv{padding:1px 5px;border-radius:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  .mv-row span.mv.last{background:#3b4a61;color:#fff}
+  .empty-tip{color:#6b7482;font-size:12.5px;padding:6px 2px}
+
+  /* ---------- modal ---------- */
+  .modal{position:fixed;inset:0;background:rgba(6,8,12,.72);backdrop-filter:blur(3px);
+    display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
+  .modal.show{display:flex}
+  .modal .box{background:#1d232c;border:1px solid #384252;border-radius:14px;
+    padding:18px 20px 20px;max-width:340px;width:100%;text-align:center;
+    box-shadow:0 30px 70px -30px #000}
+  .modal h2{margin:0 0 4px;font-size:16px;letter-spacing:.06em;font-weight:600}
+  .modal p{margin:0 0 14px;font-size:12.5px;color:var(--muted)}
+  .promo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .promo button{font-size:34px;line-height:1;padding:10px 0;color:#f2efe8;
+    -webkit-text-stroke:.02em #2f2c26;background:#2a3542}
+  .promo button:hover{background:#38475c}
+  .over{display:flex;gap:8px;margin-top:4px}
+  .over button{flex:1}
+
+  @media (max-width:860px){
+    body{align-items:flex-start;padding:16px 12px 30px}
+    .app{margin:0}
+    main{grid-template-columns:1fr;gap:16px}
+    .board-col{max-width:100%}
+    .panel{order:2}
+    .moves-body{max-height:154px}
+    h1{font-size:20px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>国际象棋 <span>Chess</span></h1>
+    <div class="sub">纯前端引擎 · 完整规则 · 人机 / 双人</div>
+  </header>
+
+  <main>
+    <section class="board-col">
+      <div class="player" id="topPlayer">
+        <span class="dot b" id="topDot"></span>
+        <span class="who" id="topName">黑方</span>
+        <span class="caps" id="topCaps"></span>
+        <span class="adv" id="topAdv"></span>
+      </div>
+      <div class="board-shell">
+        <div class="board" id="board"></div>
+      </div>
+      <div class="player active" id="bottomPlayer">
+        <span class="dot w" id="bottomDot"></span>
+        <span class="who" id="bottomName">白方</span>
+        <span class="caps" id="bottomCaps"></span>
+        <span class="adv" id="bottomAdv"></span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="card status">
+        <div class="head"><span class="pulse" id="pulse"></span><span id="statusMain">白方走棋</span></div>
+        <div class="detail" id="statusDetail">点击棋子选中，再点目标格落子。</div>
+      </div>
+
+      <div class="card">
+        <div class="btns">
+          <button class="primary" id="btnNew">新对局</button>
+          <button id="btnUndo">悔棋</button>
+          <button id="btnFlip">翻转棋盘</button>
+          <button id="btnSound">音效：开</button>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <div class="row">
+          <span class="label">模式</span>
+          <div class="seg" id="segMode">
+            <button data-mode="ai" class="on">人机</button>
+            <button data-mode="human">双人</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">难度</span>
+          <div class="seg" id="segLevel">
+            <button data-level="1">入门</button>
+            <button data-level="2" class="on">普通</button>
+            <button data-level="3">较强</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card moves">
+        <div class="label"><span>棋谱</span><span id="moveCount" style="color:#6d7787">0 回合</span></div>
+        <div class="moves-body" id="movesBody">
+          <div class="empty-tip">还没有走子。</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="modal" id="promoModal">
+  <div class="box">
+    <h2>兵升变</h2>
+    <p>选择要升变的棋子</p>
+    <div class="promo" id="promoBtns">
+      <button data-p="q">♛</button>
+      <button data-p="r">♜</button>
+      <button data-p="b">♝</button>
+      <button data-p="n">♞</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="overModal">
+  <div class="box">
+    <h2 id="overTitle">对局结束</h2>
+    <p id="overText"></p>
+    <div class="over">
+      <button class="primary" id="overNew">再来一局</button>
+      <button id="overClose">查看棋盘</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   引擎（与界面无关，纯逻辑）
+   ========================================================= */
+/* ENGINE_START */
+const FILES = 'abcdefgh';
+const KNIGHT_D = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const KING_D   = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const ROOK_D   = [[-1,0],[1,0],[0,-1],[0,1]];
+const BISHOP_D = [[-1,-1],[-1,1],[1,-1],[1,1]];
+
+function onBoard(r, c){ return r >= 0 && r < 8 && c >= 0 && c < 8; }
+function isUpper(ch){ return ch >= 'A' && ch <= 'Z'; }
+function colorOf(p){ return isUpper(p) ? 'w' : 'b'; }
+function otherColor(c){ return c === 'w' ? 'b' : 'w'; }
+function sqName(i){ return FILES[i & 7] + (8 - (i >> 3)); }
+function sqIndex(name){
+  const f = FILES.indexOf(name[0]);
+  const r = 8 - parseInt(name[1], 10);
+  return r * 8 + f;
+}
+
+function newState(){
+  const board = new Array(64).fill('');
+  const back = ['r','n','b','q','k','b','n','r'];
+  for (let c = 0; c < 8; c++){
+    board[c] = back[c];
+    board[8 + c] = 'p';
+    board[48 + c] = 'P';
+    board[56 + c] = back[c].toUpperCase();
+  }
+  return {
+    board,
+    turn: 'w',
+    castling: { K: true, Q: true, k: true, q: true },
+    ep: -1,
+    half: 0,
+    full: 1
+  };
+}
+
+function cloneState(st){
+  return {
+    board: st.board.slice(),
+    turn: st.turn,
+    castling: { ...st.castling },
+    ep: st.ep,
+    half: st.half,
+    full: st.full
+  };
+}
+
+function kingSquare(board, color){
+  const k = color === 'w' ? 'K' : 'k';
+  for (let i = 0; i < 64; i++) if (board[i] === k) return i;
+  return -1;
+}
+
+/* 判断 idx 是否被 by 方攻击 */
+function isAttacked(board, idx, by){
+  if (idx < 0) return false;
+  const r = idx >> 3, c = idx & 7;
+
+  // 兵：白兵向上（r-1）吃子，因此攻击者位于 r+1
+  const pr = by === 'w' ? 1 : -1;
+  for (const dc of [-1, 1]){
+    const rr = r + pr, cc = c + dc;
+    if (onBoard(rr, cc)){
+      const p = board[rr * 8 + cc];
+      if (p && colorOf(p) === by && p.toLowerCase() === 'p') return true;
+    }
+  }
+  // 马
+  for (const [dr, dc] of KNIGHT_D){
+    const rr = r + dr, cc = c + dc;
+    if (onBoard(rr, cc)){
+      const p = board[rr * 8 + cc];
+      if (p && colorOf(p) === by && p.toLowerCase() === 'n') return true;
+    }
+  }
+  // 王
+  for (const [dr, dc] of KING_D){
+    const rr = r + dr, cc = c + dc;
+    if (onBoard(rr, cc)){
+      const p = board[rr * 8 + cc];
+      if (p && colorOf(p) === by && p.toLowerCase() === 'k') return true;
+    }
+  }
+  // 车 / 后
+  for (const [dr, dc] of ROOK_D){
+    let rr = r + dr, cc = c + dc;
+    while (onBoard(rr, cc)){
+      const p = board[rr * 8 + cc];
+      if (p){
+        if (colorOf(p) === by){
+          const t = p.toLowerCase();
+          if (t === 'r' || t === 'q') return true;
+        }
+        break;
+      }
+      rr += dr; cc += dc;
+    }
+  }
+  // 象 / 后
+  for (const [dr, dc] of BISHOP_D){
+    let rr = r + dr, cc = c + dc;
+    while (onBoard(rr, cc)){
+      const p = board[rr * 8 + cc];
+      if (p){
+        if (colorOf(p) === by){
+          const t = p.toLowerCase();
+          if (t === 'b' || t === 'q') return true;
+        }
+        break;
+      }
+      rr += dr; cc += dc;
+    }
+  }
+  return false;
+}
+
+function inCheck(st, color){
+  return isAttacked(st.board, kingSquare(st.board, color), otherColor(color));
+}
+
+/* 伪合法着法（未检查王的安全） */
+function pseudoMoves(st){
+  const b = st.board;
+  const moves = [];
+  const color = st.turn;
+  const white = color === 'w';
+  const opp = otherColor(color);
+
+  for (let i = 0; i < 64; i++){
+    const p = b[i];
+    if (!p || colorOf(p) !== color) continue;
+    const r = i >> 3, c = i & 7;
+    const t = p.toLowerCase();
+
+    if (t === 'p'){
+      const dir = white ? -1 : 1;
+      const startRow = white ? 6 : 1;
+      const promoRow = white ? 0 : 7;
+
+      const nr = r + dir;
+      if (onBoard(nr, c) && !b[nr * 8 + c]){
+        const to = nr * 8 + c;
+        if (nr === promoRow){
+          for (const q of ['q','r','b','n']) moves.push({ from:i, to, piece:p, promo:q });
+        } else {
+          moves.push({ from:i, to, piece:p });
+        }
+        if (r === startRow && !b[(r + 2 * dir) * 8 + c]){
+          moves.push({ from:i, to:(r + 2 * dir) * 8 + c, piece:p, double:true });
+        }
+      }
+      for (const dc of [-1, 1]){
+        const cc = c + dc;
+        if (!onBoard(nr, cc)) continue;
+        const to = nr * 8 + cc;
+        const target = b[to];
+        if (target && colorOf(target) !== color){
+          if (nr === promoRow){
+            for (const q of ['q','r','b','n']) moves.push({ from:i, to, piece:p, promo:q, captured:target });
+          } else {
+            moves.push({ from:i, to, piece:p, captured:target });
+          }
+        } else if (to === st.ep && !target){
+          moves.push({ from:i, to, piece:p, ep:true, captured: white ? 'p' : 'P' });
+        }
+      }
+    }
+    else if (t === 'n' || t === 'k'){
+      const dirs = t === 'n' ? KNIGHT_D : KING_D;
+      for (const [dr, dc] of dirs){
+        const rr = r + dr, cc = c + dc;
+        if (!onBoard(rr, cc)) continue;
+        const to = rr * 8 + cc;
+        const target = b[to];
+        if (!target || colorOf(target) !== color) moves.push({ from:i, to, piece:p, captured: target || undefined });
+      }
+      if (t === 'k'){
+        const homeRow = white ? 7 : 0;
+        if (i === homeRow * 8 + 4 && !isAttacked(b, i, opp)){
+          const kRights = white ? st.castling.K : st.castling.k;
+          const qRights = white ? st.castling.Q : st.castling.q;
+          const rook = white ? 'R' : 'r';
+          if (kRights && !b[homeRow*8+5] && !b[homeRow*8+6] && b[homeRow*8+7] === rook
+              && !isAttacked(b, homeRow*8+5, opp) && !isAttacked(b, homeRow*8+6, opp)){
+            moves.push({ from:i, to:homeRow*8+6, piece:p, castle:'K' });
+          }
+          if (qRights && !b[homeRow*8+3] && !b[homeRow*8+2] && !b[homeRow*8+1] && b[homeRow*8] === rook
+              && !isAttacked(b, homeRow*8+3, opp) && !isAttacked(b, homeRow*8+2, opp)){
+            moves.push({ from:i, to:homeRow*8+2, piece:p, castle:'Q' });
+          }
+        }
+      }
+    }
+    else {
+      const dirs = t === 'r' ? ROOK_D : t === 'b' ? BISHOP_D : ROOK_D.concat(BISHOP_D);
+      for (const [dr, dc] of dirs){
+        let rr = r + dr, cc = c + dc;
+        while (onBoard(rr, cc)){
+          const to = rr * 8 + cc;
+          const target = b[to];
+          if (!target){
+            moves.push({ from:i, to, piece:p });
+          } else {
+            if (colorOf(target) !== color) moves.push({ from:i, to, piece:p, captured:target });
+            break;
+          }
+          rr += dr; cc += dc;
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+/* 落子，返回新状态（不改动原状态） */
+function applyMove(st, m){
+  const b = st.board.slice();
+  const p = b[m.from];
+  const color = colorOf(p);
+  const white = color === 'w';
+  const cs = { ...st.castling };
+  let half = st.half + 1;
+  let ep = -1;
+
+  b[m.from] = '';
+  let placed = p;
+  if (m.promo) placed = white ? m.promo.toUpperCase() : m.promo;
+  b[m.to] = placed;
+
+  if (m.ep){
+    const capRow = (m.to >> 3) + (white ? 1 : -1);
+    b[capRow * 8 + (m.to & 7)] = '';
+    half = 0;
+  }
+  if (m.captured) half = 0;
+
+  if (m.castle){
+    const homeRow = white ? 7 : 0;
+    if (m.castle === 'K'){
+      b[homeRow * 8 + 7] = '';
+      b[homeRow * 8 + 5] = white ? 'R' : 'r';
+    } else {
+      b[homeRow * 8 + 0] = '';
+      b[homeRow * 8 + 3] = white ? 'R' : 'r';
+    }
+  }
+
+  if (m.double && !m.promo){
+    ep = (m.from + m.to) / 2;
+  }
+  if (p.toLowerCase() === 'p' || m.captured) half = m.captured || p.toLowerCase() === 'p' ? 0 : half;
+
+  // 王车易位权
+  if (p === 'K'){ cs.K = false; cs.Q = false; }
+  if (p === 'k'){ cs.k = false; cs.q = false; }
+  if (m.from === 63 || m.to === 63) cs.K = false;
+  if (m.from === 56 || m.to === 56) cs.Q = false;
+  if (m.from === 7  || m.to === 7)  cs.k = false;
+  if (m.from === 0  || m.to === 0)  cs.q = false;
+
+  return {
+    board: b,
+    turn: otherColor(color),
+    castling: cs,
+    ep,
+    half,
+    full: st.full + (color === 'b' ? 1 : 0)
+  };
+}
+
+/* 合法着法：过滤自将 */
+function legalMoves(st){
+  const res = [];
+  const me = st.turn;
+  const opp = otherColor(me);
+  for (const m of pseudoMoves(st)){
+    const ns = applyMove(st, m);
+    const k = kingSquare(ns.board, me);
+    if (k >= 0 && isAttacked(ns.board, k, opp)) continue;
+    res.push(m);
+  }
+  return res;
+}
+
+function legalPairs(st){
+  const res = [];
+  const me = st.turn;
+  const opp = otherColor(me);
+  for (const m of pseudoMoves(st)){
+    const ns = applyMove(st, m);
+    const k = kingSquare(ns.board, me);
+    if (k >= 0 && isAttacked(ns.board, k, opp)) continue;
+    res.push([m, ns]);
+  }
+  return res;
+}
+
+/* ---------------- 评估 ---------------- */
+const VAL = { p:100, n:320, b:330, r:500, q:900, k:0 };
+
+const PST = {
+  p: [
+      0,  0,  0,  0,  0,  0,  0,  0,
+     50, 50, 50, 50, 50, 50, 50, 50,
+     10, 10, 20, 30, 30, 20, 10, 10,
+      5,  5, 10, 25, 25, 10,  5,  5,
+      0,  0,  0, 20, 20,  0,  0,  0,
+      5, -5,-10,  0,  0,-10, -5,  5,
+      5, 10, 10,-20,-20, 10, 10,  5,
+      0,  0,  0,  0,  0,  0,  0,  0
+  ],
+  n: [
+    -50,-40,-30,-30,-30,-30,-40,-50,
+    -40,-20,  0,  0,  0,  0,-20,-40,
+    -30,  0, 10, 15, 15, 10,  0,-30,
+    -30,  5, 15, 20, 20, 15,  5,-30,
+    -30,  0, 15, 20, 20, 15,  0,-30,
+    -30,  5, 10, 15, 15, 10,  5,-30,
+    -40,-20,  0,  5,  5,  0,-20,-40,
+    -50,-40,-30,-30,-30,-30,-40,-50
+  ],
+  b: [
+    -20,-10,-10,-10,-10,-10,-10,-20,
+    -10,  0,  0,  0,  0,  0,  0,-10,
+    -10,  0,  5, 10, 10,  5,  0,-10,
+    -10,  5,  5, 10, 10,  5,  5,-10,
+    -10,  0, 10, 10, 10, 10,  0,-10,
+    -10, 10, 10, 10, 10, 10, 10,-10,
+    -10,  5,  0,  0,  0,  0,  5,-10,
+    -20,-10,-10,-10,-10,-10,-10,-20
+  ],
+  r: [
+      0,  0,  0,  0,  0,  0,  0,  0,
+      5, 10, 10, 10, 10, 10, 10,  5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+     -5,  0,  0,  0,  0,  0,  0, -5,
+      0,  0,  0,  5,  5,  0,  0,  0
+  ],
+  q: [
+    -20,-10,-10, -5, -5,-10,-10,-20,
+    -10,  0,  0,  0,  0,  0,  0,-10,
+    -10,  0,  5,  5,  5,  5,  0,-10,
+     -5,  0,  5,  5,  5,  5,  0, -5,
+      0,  0,  5,  5,  5,  5,  0, -5,
+    -10,  5,  5,  5,  5,  5,  0,-10,
+    -10,  0,  5,  0,  0,  0,  0,-10,
+    -20,-10,-10, -5, -5,-10,-10,-20
+  ],
+  k: [
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -20,-30,-30,-40,-40,-30,-30,-20,
+    -10,-20,-20,-20,-20,-20,-20,-10,
+     20, 20,  0,  0,  0,  0, 20, 20,
+     20, 30, 10,  0,  0, 10, 30, 20
+  ]
+};
+
+/* 返回当前走子方的视角分值 */
+function evaluate(st){
+  const b = st.board;
+  let score = 0;
+  for (let i = 0; i < 64; i++){
+    const p = b[i];
+    if (!p) continue;
+    const t = p.toLowerCase();
+    const white = isUpper(p);
+    const idx = white ? i : (i ^ 56);
+    const v = VAL[t] + PST[t][idx];
+    score += white ? v : -v;
+  }
+  return st.turn === 'w' ? score : -score;
+}
+
+const MATE = 100000;
+
+function orderMoves(pairs){
+  return pairs.sort((a, b) => scoreOf(b[0]) - scoreOf(a[0]));
+}
+function scoreOf(m){
+  let s = 0;
+  if (m.captured) s += 10 * VAL[m.captured.toLowerCase()] - VAL[m.piece.toLowerCase()];
+  if (m.promo) s += 800;
+  if (m.castle) s += 40;
+  return s;
+}
+
+let deadline = Infinity;
+let timeUp = false;
+let nodes = 0;
+
+function outOfTime(){
+  if (timeUp) return true;
+  if ((nodes++ & 511) === 0 && performance.now() > deadline){
+    timeUp = true;
+    return true;
+  }
+  return false;
+}
+
+function quiesce(st, alpha, beta, depth){
+  if (outOfTime()) return alpha;
+  let stand = evaluate(st);
+  if (stand >= beta) return beta;
+  if (stand > alpha) alpha = stand;
+  if (depth <= 0) return alpha;
+
+  const pairs = legalPairs(st).filter(([m]) => m.captured || m.promo);
+  orderMoves(pairs);
+  for (const [m, ns] of pairs){
+    const score = -quiesce(ns, -beta, -alpha, depth - 1);
+    if (timeUp) return alpha;
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
+}
+
+function negamax(st, depth, alpha, beta, ply){
+  if (outOfTime()) return alpha;
+
+  const pairs = legalPairs(st);
+  if (!pairs.length){
+    if (inCheck(st, st.turn)) return -MATE + ply;
+    return 0;
+  }
+  if (depth <= 0) return quiesce(st, alpha, beta, 2);
+
+  orderMoves(pairs);
+  for (const [m, ns] of pairs){
+    const score = -negamax(ns, depth - 1, -beta, -alpha, ply + 1);
+    if (timeUp) return alpha;
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
+}
+
+/* 迭代加深 + 时间预算，保证界面不卡顿 */
+function chooseMove(st, level){
+  const pairs = legalPairs(st);
+  if (!pairs.length) return null;
+  orderMoves(pairs);
+
+  if (level <= 1){
+    // 入门：会吃子，但带随机性
+    const good = pairs.filter(([m]) => m.captured && VAL[m.captured.toLowerCase()] >= 300);
+    const pool = good.length && Math.random() < 0.8 ? good : pairs;
+    return pool[Math.floor(Math.random() * pool.length)][0];
+  }
+
+  const budget = level === 2 ? 300 : 850;
+  const t0 = performance.now();
+  deadline = t0 + budget;
+  timeUp = false;
+  nodes = 0;
+
+  let best = pairs[0][0];
+  let bestScore = -Infinity;
+
+  for (let d = 1; d <= 6; d++){
+    let alpha = -Infinity;
+    let localBest = null;
+    let localScore = -Infinity;
+    let completed = true;
+
+    for (const [m, ns] of pairs){
+      if (performance.now() > deadline){ completed = false; break; }
+      const score = -negamax(ns, d - 1, -Infinity, -alpha, 1);
+      if (timeUp){ completed = false; break; }
+      if (score > localScore){ localScore = score; localBest = m; }
+      if (score > alpha) alpha = score;
+    }
+
+    if (completed && localBest){
+      best = localBest;
+      bestScore = localScore;
+      // 把最优着法排到最前，下一层先搜
+      const bi = pairs.findIndex(([m]) => m === localBest);
+      if (bi > 0) pairs.unshift(pairs.splice(bi, 1)[0]);
+      if (Math.abs(bestScore) > MATE - 100) break; // 已找到杀棋
+    } else {
+      if (localBest && localScore > bestScore && d === 1){
+        best = localBest;
+        bestScore = localScore;
+      }
+      break;
+    }
+    if (performance.now() > deadline) break;
+  }
+
+  deadline = Infinity;
+  timeUp = false;
+  return best;
+}
+
+/* SAN 记谱 */
+function toSAN(st, m){
+  if (m.castle) return m.castle === 'K' ? 'O-O' : 'O-O-O';
+  const p = st.board[m.from];
+  const t = p.toLowerCase();
+  const capture = !!st.board[m.to] || !!m.ep;
+  let s = '';
+
+  if (t === 'p'){
+    if (capture) s += FILES[m.from & 7] + 'x';
+    s += sqName(m.to);
+    if (m.promo) s += '=' + m.promo.toUpperCase();
+  } else {
+    s += t.toUpperCase();
+    const others = legalMoves(st).filter(
+      x => x.to === m.to && x.from !== m.from && st.board[x.from] === p
+    );
+    if (others.length){
+      const sameFile = others.some(x => (x.from & 7) === (m.from & 7));
+      const sameRank = others.some(x => (x.from >> 3) === (m.from >> 3));
+      if (!sameFile) s += FILES[m.from & 7];
+      else if (!sameRank) s += String(8 - (m.from >> 3));
+      else s += sqName(m.from);
+    }
+    if (capture) s += 'x';
+    s += sqName(m.to);
+  }
+
+  const ns = applyMove(st, m);
+  const opp = ns.turn;
+  if (isAttacked(ns.board, kingSquare(ns.board, opp), otherColor(opp))){
+    s += legalMoves(ns).length ? '+' : '#';
+  }
+  return s;
+}
+
+function positionKey(st){
+  return st.board.join('.') + '|' + st.turn + '|' +
+    (st.castling.K?'K':'') + (st.castling.Q?'Q':'') +
+    (st.castling.k?'k':'') + (st.castling.q?'q':'') + '|' + st.ep;
+}
+
+function insufficientMaterial(board){
+  const pieces = [];
+  for (let i = 0; i < 64; i++){
+    const p = board[i];
+    if (p && p.toLowerCase() !== 'k') pieces.push({ p: p.toLowerCase(), i });
+  }
+  if (pieces.length === 0) return true;
+  if (pieces.length === 1 && (pieces[0].p === 'b' || pieces[0].p === 'n')) return true;
+  if (pieces.length === 2 && pieces.every(x => x.p === 'b')){
+    const s1 = (pieces[0].i >> 3) + (pieces[0].i & 7);
+    const s2 = (pieces[1].i >> 3) + (pieces[1].i & 7);
+    if (s1 % 2 === s2 % 2) return true;
+  }
+  return false;
+}
+/* ENGINE_END */
+
+/* =========================================================
+   界面
+   ========================================================= */
+const GLYPH = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
+const PIECE_NAME = { k:'王', q:'后', r:'车', b:'象', n:'马', p:'兵' };
+
+const boardEl = document.getElementById('board');
+const statusMain = document.getElementById('statusMain');
+const statusDetail = document.getElementById('statusDetail');
+const pulseEl = document.getElementById('pulse');
+const movesBody = document.getElementById('movesBody');
+const moveCount = document.getElementById('moveCount');
+const promoModal = document.getElementById('promoModal');
+const overModal = document.getElementById('overModal');
+const overTitle = document.getElementById('overTitle');
+const overText = document.getElementById('overText');
+
+let st = newState();
+let history = [];          // {state, move, san, captured}
+let repetition = {};       // key -> count
+let selected = -1;
+let curTargets = [];       // 当前可走的目标（含 promo 变体）
+let lastMove = null;
+let flipped = false;
+let mode = 'ai';           // 'ai' | 'human'
+let level = 2;
+let aiColor = 'b';
+let thinking = false;
+let soundOn = true;
+let pendingPromo = null;   // {moves:[...], from, to}
+let gameOver = false;
+let overReason = '';
+
+/* ---------- 音效 ---------- */
+let audioCtx = null;
+function beep(freq, dur, type, gainVal){
+  if (!soundOn) return;
+  try{
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    g.gain.value = gainVal == null ? 0.06 : gainVal;
+    o.connect(g); g.connect(audioCtx.destination);
+    const t = audioCtx.currentTime;
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.02);
+  }catch(e){}
+}
+const sndMove = () => beep(430, 0.07, 'triangle', 0.05);
+const sndCapture = () => { beep(210, 0.09, 'square', 0.045); setTimeout(() => beep(150, 0.1, 'sine', 0.04), 55); };
+const sndCheck = () => { beep(700, 0.09, 'sine', 0.05); setTimeout(() => beep(900, 0.1, 'sine', 0.045), 90); };
+const sndEnd = () => { beep(520, 0.12, 'sine', 0.05); setTimeout(() => beep(390, 0.18, 'sine', 0.05), 130); };
+
+/* ---------- 渲染 ---------- */
+function render(){
+  const b = st.board;
+  const order = [];
+  for (let i = 0; i < 64; i++) order.push(flipped ? 63 - i : i);
+
+  const canHumanMove = !gameOver && !thinking &&
+    (mode === 'human' || st.turn !== aiColor);
+
+  let html = '';
+  for (const i of order){
+    const r = i >> 3, c = i & 7;
+    const isLight = (r + c) % 2 === 0;
+    const p = b[i];
+    const classes = ['sq', isLight ? 'l' : 'd'];
+    if (lastMove && (lastMove.from === i || lastMove.to === i)) classes.push('last');
+    if (selected === i) classes.push('sel');
+    if (p && p.toLowerCase() === 'k' && inCheck(st, colorOf(p))) classes.push('check');
+
+    const target = curTargets.find(m => m.to === i);
+    if (canHumanMove && (p && colorOf(p) === st.turn || target)) classes.push('movable');
+
+    html += `<div class="${classes.join(' ')}" data-i="${i}">`;
+    if (p){
+      html += `<span class="piece ${colorOf(p)}">${GLYPH[p.toLowerCase()]}</span>`;
+    }
+    if (target && canHumanMove){
+      html += target.captured || target.ep
+        ? '<span class="hint cap"></span>'
+        : '<span class="hint"></span>';
+    }
+    // 坐标
+    const lastRank = flipped ? r === 0 : r === 7;
+    const firstFile = flipped ? c === 7 : c === 0;
+    if (lastRank) html += `<span class="coord f">${FILES[c]}</span>`;
+    if (firstFile) html += `<span class="coord r">${8 - r}</span>`;
+    html += '</div>';
+  }
+  boardEl.innerHTML = html;
+  renderPlayers();
+  renderStatus();
+  renderMoves();
+  updateButtons();
+}
+
+function renderPlayers(){
+  const topIsBlack = !flipped;
+  const topDot = document.getElementById('topDot');
+  const botDot = document.getElementById('bottomDot');
+  topDot.className = 'dot ' + (topIsBlack ? 'b' : 'w');
+  botDot.className = 'dot ' + (topIsBlack ? 'w' : 'b');
+
+  const topName = document.getElementById('topName');
+  const botName = document.getElementById('bottomName');
+  const topColor = topIsBlack ? 'b' : 'w';
+  const botColor = topIsBlack ? 'w' : 'b';
+
+  topName.textContent = (topColor === 'w' ? '白方' : '黑方') + colorTag(topColor);
+  botName.textContent = (botColor === 'w' ? '白方' : '黑方') + colorTag(botColor);
+
+  document.getElementById('topPlayer').classList.toggle('active', st.turn === topColor && !gameOver);
+  document.getElementById('bottomPlayer').classList.toggle('active', st.turn === botColor && !gameOver);
+
+  // 被吃掉的棋子
+  const caps = { w: [], b: [] };
+  for (const h of history){
+    if (h.captured){
+      const cc = colorOf(h.captured);
+      caps[cc].push(h.captured.toLowerCase());
+    }
+  }
+  const sortVal = { q:5, r:4, b:3, n:2, p:1, k:0 };
+  const fmt = arr => arr.sort((a,b) => sortVal[b] - sortVal[a])
+    .map(t => `<span style="opacity:.85">${GLYPH[t]}</span>`).join('');
+
+  const topCapsEl = document.getElementById('topCaps');
+  const botCapsEl = document.getElementById('bottomCaps');
+  // 靠上玩家吃掉的是对方颜色的棋子
+  topCapsEl.innerHTML = fmt(caps[topColor === 'w' ? 'b' : 'w']);
+  botCapsEl.innerHTML = fmt(caps[botColor === 'w' ? 'b' : 'w']);
+
+  const mat = materialBalance();
+  const topAdv = mat[topColor] - mat[otherColor(topColor)];
+  const botAdv = mat[botColor] - mat[otherColor(botColor)];
+  document.getElementById('topAdv').textContent = topAdv > 0 ? '+' + topAdv : '';
+  document.getElementById('bottomAdv').textContent = botAdv > 0 ? '+' + botAdv : '';
+}
+
+function colorTag(c){
+  if (mode !== 'ai') return '';
+  return c === aiColor ? '（电脑）' : '（你）';
+}
+
+function materialBalance(){
+  const val = { p:1, n:3, b:3, r:5, q:9, k:0 };
+  const out = { w:0, b:0 };
+  for (const p of st.board) if (p) out[colorOf(p)] += val[p.toLowerCase()];
+  return out;
+}
+
+function renderStatus(){
+  if (gameOver){
+    statusMain.textContent = '对局结束';
+    statusDetail.textContent = overReason;
+    pulseEl.style.background = 'var(--danger)';
+    pulseEl.style.animation = 'none';
+    return;
+  }
+  pulseEl.style.animation = '';
+  pulseEl.style.background = 'var(--gold)';
+
+  if (thinking){
+    statusMain.textContent = '电脑思考中…';
+    statusDetail.textContent = '正在计算最佳着法，请稍候。';
+    return;
+  }
+  const turnName = st.turn === 'w' ? '白方' : '黑方';
+  const isAI = mode === 'ai' && st.turn === aiColor;
+  statusMain.textContent = turnName + '走棋' + (isAI ? '（电脑）' : '');
+
+  if (inCheck(st, st.turn)){
+    statusDetail.textContent = turnName + '被将军，必须应将！';
+  } else if (mode === 'ai'){
+    statusDetail.textContent = st.turn === aiColor
+      ? '电脑正在读局面。'
+      : '轮到你走：点棋子选中，再点目标格。';
+  } else {
+    statusDetail.textContent = '双人模式：轮流走棋。';
+  }
+}
+
+function renderMoves(){
+  if (!history.length){
+    movesBody.innerHTML = '<div class="empty-tip">还没有走子。</div>';
+    moveCount.textContent = '0 回合';
+    return;
+  }
+  let html = '';
+  let n = 1;
+  for (let i = 0; i < history.length; i += 2){
+    const w = history[i];
+    const bm = history[i + 1];
+    const lastIdx = history.length - 1;
+    const clsW = i === lastIdx ? 'mv last' : 'mv';
+    const clsB = i + 1 === lastIdx ? 'mv last' : 'mv';
+    html += `<div class="mv-row"><span class="no">${n}.</span>` +
+      `<span class="${clsW}">${w ? w.san : ''}</span>` +
+      `<span class="${clsB}">${bm ? bm.san : ''}</span></div>`;
+    n++;
+  }
+  movesBody.innerHTML = html;
+  moveCount.textContent = Math.ceil(history.length / 2) + ' 回合';
+  movesBody.scrollTop = movesBody.scrollHeight;
+}
+
+function updateButtons(){
+  const btnUndo = document.getElementById('btnUndo');
+  btnUndo.disabled = thinking || history.length === 0;
+}
+
+/* ---------- 交互 ---------- */
+boardEl.addEventListener('click', e => {
+  const cell = e.target.closest('.sq');
+  if (!cell) return;
+  onSquareClick(parseInt(cell.dataset.i, 10));
+});
+
+function onSquareClick(i){
+  if (gameOver || thinking) return;
+  if (mode === 'ai' && st.turn === aiColor) return;
+
+  const p = st.board[i];
+
+  // 点击目标格
+  const targets = curTargets.filter(m => m.to === i);
+  if (targets.length){
+    const promos = targets.filter(m => m.promo);
+    if (promos.length){
+      pendingPromo = { moves: promos, from: targets[0].from, to: i };
+      promoModal.classList.add('show');
+      return;
+    }
+    doHumanMove(targets[0]);
+    return;
+  }
+
+  // 选中自己的棋子
+  if (p && colorOf(p) === st.turn){
+    if (selected === i){
+      selected = -1; curTargets = [];
+    } else {
+      selected = i;
+      curTargets = legalMoves(st).filter(m => m.from === i);
+    }
+    const b = st.board;
+    boardEl.querySelectorAll('.sq').forEach(el => {
+      const idx = parseInt(el.dataset.i, 10);
+      el.classList.toggle('sel', idx === selected);
+    });
+    render();
+    return;
+  }
+
+  // 取消选择
+  selected = -1;
+  curTargets = [];
+  render();
+}
+
+document.getElementById('promoBtns').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn || !pendingPromo) return;
+  const q = btn.dataset.p;
+  const m = pendingPromo.moves.find(x => x.promo === q);
+  promoModal.classList.remove('show');
+  pendingPromo = null;
+  if (m) doHumanMove(m);
+});
+
+function doHumanMove(m){
+  selected = -1;
+  curTargets = [];
+  playMove(m);
+  if (!gameOver && mode === 'ai' && st.turn === aiColor){
+    scheduleAI();
+  }
+}
+
+function playMove(m){
+  const san = toSAN(st, m);
+  history.push({ state: cloneState(st), move: m, san, captured: m.captured || (m.ep ? (st.turn === 'w' ? 'p' : 'P') : null) });
+  lastMove = { from: m.from, to: m.to };
+  const wasCapture = !!m.captured || !!m.ep;
+  st = applyMove(st, m);
+
+  const key = positionKey(st);
+  repetition[key] = (repetition[key] || 0) + 1;
+
+  if (wasCapture) sndCapture(); else sndMove();
+  checkEnd();
+  if (!gameOver && inCheck(st, st.turn)) setTimeout(sndCheck, 90);
+  render();
+}
+
+function checkEnd(){
+  const moves = legalMoves(st);
+  const checked = inCheck(st, st.turn);
+
+  if (!moves.length){
+    gameOver = true;
+    if (checked){
+      const winner = st.turn === 'w' ? '黑方' : '白方';
+      overReason = `将死！${winner}获胜。`;
+      overTitle.textContent = '将死 · 对局结束';
+    } else {
+      overReason = '无子可动，逼和（和棋）。';
+      overTitle.textContent = '逼和 · 和棋';
+    }
+    overText.textContent = overReason;
+    showOver();
+    sndEnd();
+    return;
+  }
+
+  if (st.half >= 100){
+    gameOver = true;
+    overReason = '50 回合内无吃子、无兵移动，判和棋。';
+  } else if (repetition[positionKey(st)] >= 3){
+    gameOver = true;
+    overReason = '同一局面出现三次，判和棋。';
+  } else if (insufficientMaterial(st.board)){
+    gameOver = true;
+    overReason = '双方子力不足以将死，判和棋。';
+  }
+  if (gameOver){
+    overTitle.textContent = '和棋';
+    overText.textContent = overReason;
+    showOver();
+    sndEnd();
+  }
+}
+
+function showOver(){
+  setTimeout(() => overModal.classList.add('show'), 380);
+}
+
+/* ---------- AI ---------- */
+function scheduleAI(){
+  thinking = true;
+  render();
+  setTimeout(() => {
+    const t0 = performance.now();
+    let m = null;
+    try { m = chooseMove(st, level); } catch (err) { m = null; }
+    const dt = performance.now() - t0;
+    const wait = Math.max(0, 340 - dt);
+    setTimeout(() => {
+      thinking = false;
+      if (m && !gameOver) playMove(m);
+      else render();
+    }, wait);
+  }, 60);
+}
+
+/* ---------- 控制 ---------- */
+function resetGame(){
+  st = newState();
+  history = [];
+  repetition = {};
+  repetition[positionKey(st)] = 1;
+  selected = -1;
+  curTargets = [];
+  lastMove = null;
+  gameOver = false;
+  overReason = '';
+  thinking = false;
+  pendingPromo = null;
+  promoModal.classList.remove('show');
+  overModal.classList.remove('show');
+  render();
+  if (mode === 'ai' && st.turn === aiColor) scheduleAI();
+}
+
+document.getElementById('btnNew').addEventListener('click', resetGame);
+document.getElementById('overNew').addEventListener('click', resetGame);
+document.getElementById('overClose').addEventListener('click', () => overModal.classList.remove('show'));
+
+document.getElementById('btnUndo').addEventListener('click', () => {
+  if (thinking || !history.length) return;
+  undoOne();
+  if (mode === 'ai' && st.turn === aiColor && history.length) undoOne();
+  selected = -1;
+  curTargets = [];
+  gameOver = false;
+  overModal.classList.remove('show');
+  lastMove = history.length
+    ? { from: history[history.length - 1].move.from, to: history[history.length - 1].move.to }
+    : null;
+  render();
+});
+
+function undoOne(){
+  const h = history.pop();
+  if (!h) return;
+  const key = positionKey(st);
+  if (repetition[key]) repetition[key]--;
+  st = h.state;
+}
+
+document.getElementById('btnFlip').addEventListener('click', () => {
+  flipped = !flipped;
+  render();
+});
+
+document.getElementById('btnSound').addEventListener('click', e => {
+  soundOn = !soundOn;
+  e.currentTarget.textContent = '音效：' + (soundOn ? '开' : '关');
+  if (soundOn) sndMove();
+});
+
+document.getElementById('segMode').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  mode = btn.dataset.mode;
+  document.querySelectorAll('#segMode button').forEach(b => b.classList.toggle('on', b === btn));
+  resetGame();
+});
+
+document.getElementById('segLevel').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  level = parseInt(btn.dataset.level, 10);
+  document.querySelectorAll('#segLevel button').forEach(b => b.classList.toggle('on', b === btn));
+  render();
+});
+
+/* 键盘：U 悔棋，N 新局，F 翻转 */
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === 'u') document.getElementById('btnUndo').click();
+  if (k === 'n') document.getElementById('btnNew').click();
+  if (k === 'f') document.getElementById('btnFlip').click();
+});
+
+/* 启动 */
+repetition[positionKey(st)] = 1;
+render();
+if (mode === 'ai' && st.turn === aiColor) scheduleAI();
+</script>
+</body>
+</html>
